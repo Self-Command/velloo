@@ -9,6 +9,7 @@ services:
     environment:
       VELLOO_DISABLE_UPDATE_CHECK: "1"
       VELLOO_KEEP_ALIVE: "1"
+      VELLOO_MCP_PORT: "4403"
       VELLOO_PUBLIC_ORIGIN: "https://desgin.by9700.dev"
       VELLOO_PUBLIC_RENDER_ORIGIN: "https://desgin.by9700.dev:4401"
       VELLOO_RENDER_PORT: "4402"

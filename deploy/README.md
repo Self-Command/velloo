@@ -4,7 +4,10 @@ This fork packages Velloo for a single-host deployment behind the host's Nginx:
 
 - Canvas: `https://desgin.by9700.dev` (HTTP Basic Auth at Nginx)
 - Render origin: `https://desgin.by9700.dev:4401` (a separate browser origin)
-- Loopback upstreams: canvas `127.0.0.1:4400`, render server `127.0.0.1:4402`
+- Remote MCP for a local Windows/macOS/Linux agent: `https://desgin.by9700.dev/mcp`
+  (dedicated bearer token at Nginx)
+- Loopback upstreams: canvas `127.0.0.1:4400`, render server `127.0.0.1:4402`,
+  MCP `127.0.0.1:4403`
 - Persistent project data: Docker volume `velloo_velloo-data`
 
 The public-origin mode is opt-in through `VELLOO_PUBLIC_ORIGIN`,

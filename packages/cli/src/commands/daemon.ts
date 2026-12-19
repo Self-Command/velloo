@@ -34,6 +34,13 @@ import { TOOL_VERSION } from "../version.ts";
 const IDLE_MS = 5 * 60 * 1000;
 const KEEP_ALIVE = process.env.VELLOO_KEEP_ALIVE === "1";
 
+function configuredPort(name: string): number | undefined {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value > 0 && value <= 65535 ? value : undefined;
+}
+
+const MCP_PORT = configuredPort("VELLOO_MCP_PORT");
+
 function portFree(port: number, host: string): boolean {
   try {
     const s = Bun.serve({ port, hostname: host, fetch: () => new Response("") });
@@ -113,7 +120,7 @@ export default defineCommand({
         folder: root,
         port: canvasPort,
         host,
-        mcp: { transport: "http", port: 0 },
+        mcp: { transport: "http", port: MCP_PORT },
         canvasDist: canvasDistPath,
         cloud,
         auth,
@@ -130,7 +137,7 @@ export default defineCommand({
         folder: root,
         port: 0,
         host,
-        mcp: { transport: "http", port: 0 },
+        mcp: { transport: "http", port: MCP_PORT },
         canvasDist: canvasDistPath,
         cloud,
         auth,
