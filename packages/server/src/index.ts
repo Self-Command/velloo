@@ -713,6 +713,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         canvasBundler,
         comments,
         assetOrigin,
+        canvasUrl: publicCanvasOrigin() ?? assetOrigin,
         cloud: opts.cloud,
         publishing,
       });

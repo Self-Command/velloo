@@ -75,6 +75,8 @@ export interface McpServerOptions {
   comments: LocalCommentsService;
   /** Canvas-server origin, used as <base href> in screenshot renders so /assets/* resolve. */
   assetOrigin?: string | undefined;
+  /** User-facing canvas origin; defaults to assetOrigin for local runs. */
+  canvasUrl?: string | undefined;
   /**
    * velloo-cloud credentials, resolved by the CLI and threaded in. Enables
    * the opt-in `send_feedback` tool. Absent ⇒ no cloud calls.
@@ -337,6 +339,7 @@ export interface SessionServerOptions {
   canvasBundler: CanvasBundler;
   comments: LocalCommentsService;
   assetOrigin?: string | undefined;
+  canvasUrl?: string | undefined;
   cloud?: CloudAuth | undefined;
   publishing?: SessionPublishing | undefined;
   surface?: McpSurfaceSelection | undefined;
@@ -357,6 +360,7 @@ export interface SessionServerOptions {
  */
 export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions): McpServer {
   const { jit, bundler, canvasBundler, comments, assetOrigin, cloud } = opts;
+  const canvasUrl = opts.canvasUrl ?? assetOrigin;
   const surface = opts.surface ?? DEFAULT_MCP_SURFACE;
   const designs = opts.designs ?? null;
   const appComponents = opts.appComponents ?? null;
@@ -372,7 +376,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   const hasApp = hostHasApp(ctx);
   const instructions = buildInstructions({
     feedbackEnabled,
-    canvasUrl: assetOrigin && trimTrailingSlashes(assetOrigin),
+    canvasUrl: canvasUrl && trimTrailingSlashes(canvasUrl),
     intro: (ctx.defaultProvider as FrameworkAdapter).mcpIntro?.(channel.kind),
     appComponents: buildsWithAppComponents(ctx, appComponents),
     // Synchronous local state only: initializing an agent session never needs
@@ -413,7 +417,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerMutationTools(mcp, ctx, jit);
   registerInspectTool(mcp, ctx, jit, bundler, canvasBundler, assetOrigin);
   registerThemeTools(mcp, ctx);
-  registerDesignLanguageTools(mcp, ctx, assetOrigin && trimTrailingSlashes(assetOrigin));
+  registerDesignLanguageTools(mcp, ctx, canvasUrl && trimTrailingSlashes(canvasUrl));
   registerEmitTools(mcp, ctx, jit);
   registerScreenshotTool(mcp, ctx, jit, bundler, canvasBundler, assetOrigin);
   // Only a folder styled by the app's own files pays for the tool.
@@ -434,7 +438,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   // Hosted generation: quota/feature failures return actionable messages.
   registerGenerateTools(mcp, ctx, cloud ?? { url: "" });
   registerSketchbookTools(mcp, ctx, cloud, {
-    canvasUrl: assetOrigin && trimTrailingSlashes(assetOrigin),
+    canvasUrl: canvasUrl && trimTrailingSlashes(canvasUrl),
     inline: opts.rendersApps === true,
   });
   registerLookTools(mcp, ctx);
@@ -442,7 +446,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
     mcp,
     ctx,
     opts.publishing ?? { canvasOpen: () => false },
-    assetOrigin && trimTrailingSlashes(assetOrigin),
+    canvasUrl && trimTrailingSlashes(canvasUrl),
   );
   registerGuideTool(mcp, opts.publishing?.auth);
   if (designs) registerDesignTools(mcp, ctx, designs);
@@ -457,7 +461,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
       jit,
       bundler,
       canvasBundler,
-      assetOrigin && trimTrailingSlashes(assetOrigin),
+      canvasUrl && trimTrailingSlashes(canvasUrl),
       opts.findBrowser ?? chromiumExecutable,
     );
     registerScreenViewApp(
@@ -467,7 +471,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
       jit,
       bundler,
       canvasBundler,
-      assetOrigin && trimTrailingSlashes(assetOrigin),
+      canvasUrl && trimTrailingSlashes(canvasUrl),
       opts.findBrowser,
     );
     takeEnvelope(mcp, ["show_screen", "show_sketchbook"]);
