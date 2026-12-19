@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { hostIsLoopback, localOnlyMiddleware, requestIsLocal } from "../security.ts";
+import {
+  hostIsAllowed,
+  hostIsLoopback,
+  localOnlyMiddleware,
+  publicCanvasOrigin,
+  publicRenderOrigin,
+  requestIsAllowed,
+  requestIsLocal,
+} from "../security.ts";
 
 describe("requestIsLocal", () => {
   test("allows loopback Host with no Origin (CLI probe, tests)", () => {
@@ -62,6 +70,47 @@ describe("hostIsLoopback", () => {
   test("rejects a rebinding Host and a missing one", () => {
     expect(hostIsLoopback("attacker.com:7300")).toBe(false);
     expect(hostIsLoopback(undefined)).toBe(false);
+  });
+});
+
+describe("public reverse-proxy origins", () => {
+  const canvasOrigin = "https://design.example";
+  const renderOrigin = "https://design.example:4401";
+
+  async function withPublicOrigins(run: () => void | Promise<void>): Promise<void> {
+    const previousCanvas = process.env.VELLOO_PUBLIC_ORIGIN;
+    const previousRender = process.env.VELLOO_PUBLIC_RENDER_ORIGIN;
+    process.env.VELLOO_PUBLIC_ORIGIN = canvasOrigin;
+    process.env.VELLOO_PUBLIC_RENDER_ORIGIN = renderOrigin;
+    try {
+      await run();
+    } finally {
+      if (previousCanvas === undefined) delete process.env.VELLOO_PUBLIC_ORIGIN;
+      else process.env.VELLOO_PUBLIC_ORIGIN = previousCanvas;
+      if (previousRender === undefined) delete process.env.VELLOO_PUBLIC_RENDER_ORIGIN;
+      else process.env.VELLOO_PUBLIC_RENDER_ORIGIN = previousRender;
+    }
+  }
+
+  test("normalizes configured canvas and render origins", async () => {
+    await withPublicOrigins(() => {
+      expect(publicCanvasOrigin()).toBe(canvasOrigin);
+      expect(publicRenderOrigin()).toBe(renderOrigin);
+    });
+  });
+
+  test("allows only same-origin traffic addressed to the public hosts", async () => {
+    await withPublicOrigins(() => {
+      expect(hostIsAllowed("design.example")).toBe(true);
+      expect(hostIsAllowed("design.example:4401")).toBe(true);
+      expect(requestIsAllowed({ host: "design.example", origin: canvasOrigin })).toBe(true);
+      expect(requestIsAllowed({ host: "design.example:4401", origin: renderOrigin })).toBe(true);
+      expect(requestIsAllowed({ host: "design.example", origin: "https://evil.example" })).toBe(
+        false,
+      );
+      expect(requestIsAllowed({ host: "design.example", origin: renderOrigin })).toBe(false);
+      expect(requestIsAllowed({ host: "evil.example", origin: canvasOrigin })).toBe(false);
+    });
   });
 });
 

@@ -34,13 +34,15 @@ export const HOVER_RING = "#60a5fa";
 export const INIT_MESSAGE_TYPE = "__velloo_init";
 
 const CANVAS_ORIGINS_TOKEN = "__VELLOO_CANVAS_ORIGINS__";
-/** A canvas origin: plain http on a loopback name, with its port. */
-const CANVAS_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
+/** A canvas origin: loopback http, or an HTTPS origin for reverse-proxy deployments. */
+const CANVAS_ORIGIN =
+  /^(?:http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}|https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?)$/;
 
 /**
- * Fill a runtime's list of the origins it takes the channel from. Anything
- * that isn't a loopback http origin is dropped; none at all means only a
- * capture page talking to itself.
+ * Fill a runtime's list of the origins it takes the channel from. The server
+ * already narrows this list to loopback or its configured public origin; the
+ * pattern here is the second guard. None at all means only a capture page
+ * talking to itself.
  */
 export function withCanvasOrigins(js: string, origins: readonly string[]): string {
   const valid = origins.filter((o) => CANVAS_ORIGIN.test(o));

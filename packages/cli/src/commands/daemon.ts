@@ -32,6 +32,7 @@ import { TOOL_VERSION } from "../version.ts";
 
 /** No canvas tabs, outside MCP clients or working agents for this long → the daemon exits. */
 const IDLE_MS = 5 * 60 * 1000;
+const KEEP_ALIVE = process.env.VELLOO_KEEP_ALIVE === "1";
 
 function portFree(port: number, host: string): boolean {
   try {
@@ -210,6 +211,7 @@ export default defineCommand({
     // stays to reopen.
     let idleSince: number | null = Date.now();
     setInterval(() => {
+      if (KEEP_ALIVE) return;
       const { canvas, mcp, agents } = handle.connections();
       if (canvas + mcp + agents > 0) {
         idleSince = null;

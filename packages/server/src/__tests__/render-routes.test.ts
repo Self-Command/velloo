@@ -213,6 +213,30 @@ describe("script policy on rendered documents", () => {
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
 
+  test("names the configured public HTTPS canvas origin, and no other external origin", async () => {
+    const previous = process.env.VELLOO_PUBLIC_ORIGIN;
+    process.env.VELLOO_PUBLIC_ORIGIN = "https://design.example";
+    try {
+      const res = await app.fetch(
+        new Request("http://localhost/api/render/snippet/stat-card", {
+          headers: {
+            [CANVAS_ORIGINS_HEADER]:
+              "https://design.example, https://evil.example, http://127.0.0.1:7300",
+          },
+        }),
+      );
+      expect(res.headers.get("content-security-policy")).toContain(
+        "frame-ancestors https://design.example http://127.0.0.1:7300;",
+      );
+      expect(await res.text()).toContain(
+        'const CANVAS_ORIGINS = ["https://design.example","http://127.0.0.1:7300"];',
+      );
+    } finally {
+      if (previous === undefined) delete process.env.VELLOO_PUBLIC_ORIGIN;
+      else process.env.VELLOO_PUBLIC_ORIGIN = previous;
+    }
+  });
+
   test("each response gets a fresh nonce", async () => {
     const url = "http://localhost/api/render/snippet/stat-card";
     const a = (await app.fetch(new Request(url))).headers.get("content-security-policy");

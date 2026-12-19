@@ -1,0 +1,29 @@
+name: velloo
+
+services:
+  velloo:
+    image: velloo:latest
+    pull_policy: never
+    network_mode: host
+    init: true
+    environment:
+      VELLOO_DISABLE_UPDATE_CHECK: "1"
+      VELLOO_KEEP_ALIVE: "1"
+      VELLOO_PUBLIC_ORIGIN: "https://desgin.by9700.dev"
+      VELLOO_PUBLIC_RENDER_ORIGIN: "https://desgin.by9700.dev:4401"
+      VELLOO_RENDER_PORT: "4402"
+      VELLOO_PROJECT_DIR: "/data"
+      VELLOO_PORT: "4400"
+    volumes:
+      - velloo-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4400/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  velloo-data:

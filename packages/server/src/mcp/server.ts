@@ -21,7 +21,7 @@ import type { LiveBundler } from "../live/component-bundler.ts";
 import type { LocalCommentsService } from "../local-comments.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { buildingBlocks } from "../repo/catalog.ts";
-import { requestIsLocal } from "../security.ts";
+import { requestIsAllowed } from "../security.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { type JavaScriptTheme, javaScriptTheme } from "../theme/theme-source.ts";
 import { MCP_SERVER_INFO } from "../version.ts";
@@ -535,7 +535,7 @@ export async function createMcpServer(
   const httpServer: HttpServer = createHttpServer(async (req, res) => {
     // The same loopback guard the canvas API applies. Without it a DNS-rebound
     // page is same-origin with this port and reaches every mutating tool.
-    if (!requestIsLocal({ host: req.headers.host, origin: req.headers.origin })) {
+    if (!requestIsAllowed({ host: req.headers.host, origin: req.headers.origin })) {
       sendJson(res, 403, { error: "forbidden: request is not from a local origin" });
       return;
     }

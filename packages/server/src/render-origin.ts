@@ -1,5 +1,5 @@
 import { HOST_FILES_PREFIX } from "@velloo/renderer";
-import { hostIsLoopback } from "./security.ts";
+import { hostIsAllowed, publicCanvasOrigin } from "./security.ts";
 
 /**
  * The render origin: a second loopback port that serves the documents the
@@ -39,10 +39,11 @@ const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
 export function canvasOriginsOf(req: Request): string[] {
   const raw = req.headers.get(CANVAS_ORIGINS_HEADER);
   if (!raw) return [];
+  const publicOrigin = publicCanvasOrigin();
   return raw
     .split(",")
     .map((o) => o.trim())
-    .filter((o) => LOOPBACK_ORIGIN.test(o));
+    .filter((o) => LOOPBACK_ORIGIN.test(o) || (publicOrigin !== null && o === publicOrigin));
 }
 
 /** `req` with the canvas origins set to `origins`, whatever it arrived with. */
@@ -106,7 +107,7 @@ export async function serveRenderOrigin(
   routes: RenderOriginRoutes,
 ): Promise<Response> {
   const url = new URL(req.url);
-  if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
+  if (!hostIsAllowed(url.host)) return new Response("forbidden", { status: 403 });
   if (url.pathname.startsWith("/api/") || url.pathname === "/ws") {
     if (!renderOriginAllows(req.method, url.pathname)) {
       return new Response("forbidden: not a render route", { status: 403 });

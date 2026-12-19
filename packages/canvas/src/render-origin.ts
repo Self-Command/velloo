@@ -45,7 +45,7 @@ async function ask(): Promise<Answer> {
     const res = await fetch("/api/render-origin", { headers: { "x-velloo-canvas": "1" } });
     if (!res.ok) return { refused: `the daemon answered ${res.status}` };
     const body = (await res.json()) as { origin?: unknown };
-    if (typeof body.origin !== "string" || !/^http:\/\/[^/\s]+$/.test(body.origin)) {
+    if (typeof body.origin !== "string" || !/^https?:\/\/[^/\s]+$/.test(body.origin)) {
       return { refused: "the daemon's answer named no render origin" };
     }
     return { origin: body.origin };

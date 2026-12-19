@@ -17,6 +17,45 @@ import type { MiddlewareHandler } from "hono";
  */
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
+interface PublicOrigin {
+  origin: string;
+  host: string;
+}
+
+function envHttpOrigin(name: string): PublicOrigin | null {
+  const raw = process.env[name]?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const authority = parsed.href.slice(parsed.protocol.length + 2).split("/")[0] ?? "";
+    if (parsed.username || authority.includes("@") || parsed.search || parsed.hash) return null;
+    if (parsed.pathname !== "/" && parsed.pathname !== "") return null;
+    return { origin: parsed.origin, host: parsed.host };
+  } catch {
+    return null;
+  }
+}
+
+/** The public canvas origin when Velloo is deliberately run behind a reverse proxy. */
+export function publicCanvasOrigin(): string | null {
+  return envHttpOrigin("VELLOO_PUBLIC_ORIGIN")?.origin ?? null;
+}
+
+/** The public render origin. Defaults to the loopback render server when unset. */
+export function publicRenderOrigin(): string | null {
+  return envHttpOrigin("VELLOO_PUBLIC_RENDER_ORIGIN")?.origin ?? null;
+}
+
+function publicOriginForHost(host: string | null | undefined): PublicOrigin | null {
+  if (!host) return null;
+  const canvas = envHttpOrigin("VELLOO_PUBLIC_ORIGIN");
+  if (canvas?.host === host) return canvas;
+  const render = envHttpOrigin("VELLOO_PUBLIC_RENDER_ORIGIN");
+  if (render?.host === host) return render;
+  return null;
+}
+
 /** Hostname portion of a `Host` header (strips the port, keeps IPv6 brackets). */
 function hostHeaderHostname(host: string | null | undefined): string | null {
   if (!host) return null;
@@ -36,6 +75,15 @@ function urlHost(url: string): string | null {
   try {
     const parsed = new URL(url);
     return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.host : null;
+  } catch {
+    return null;
+  }
+}
+
+function urlOrigin(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : null;
   } catch {
     return null;
   }
@@ -74,6 +122,27 @@ export function requestIsLocal(headers: {
 }
 
 /**
+ * True for a loopback request or a same-origin request addressed to one of the
+ * explicitly configured public origins. The public path is opt-in and still
+ * rejects a browser request whose Origin names any other site.
+ */
+export function requestIsAllowed(headers: {
+  host: string | null | undefined;
+  origin: string | null | undefined;
+}): boolean {
+  if (requestIsLocal(headers)) return true;
+  const allowed = publicOriginForHost(headers.host);
+  if (!allowed) return false;
+  if (headers.origin == null) return true;
+  return urlOrigin(headers.origin) === allowed.origin;
+}
+
+/** True when a Host header names loopback or one of the configured public origins. */
+export function hostIsAllowed(host: string | null | undefined): boolean {
+  return hostIsLoopback(host) || publicOriginForHost(host) !== null;
+}
+
+/**
  * The client-mount bundles a rendered document imports. Capture pages
  * (screenshots, compare, the preview probe) are `setContent` documents with an
  * opaque `Origin: null`, and a module import is CORS-gated, so these read-only
@@ -101,7 +170,7 @@ export function localOnlyMiddleware(): MiddlewareHandler {
     ) {
       return next();
     }
-    if (!requestIsLocal({ host: url.host, origin: c.req.header("origin") })) {
+    if (!requestIsAllowed({ host: url.host, origin: c.req.header("origin") })) {
       return c.json({ error: "forbidden: request is not from a local origin" }, 403);
     }
     return next();

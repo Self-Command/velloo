@@ -58,7 +58,13 @@ import {
 import { createRepoComponents } from "./repo/store.ts";
 import { hostAssetRequest } from "./routes/host-files.ts";
 import type { AppRoutes } from "./routes/sketchbook.ts";
-import { hostIsLoopback, requestIsLocal } from "./security.ts";
+import {
+  hostIsAllowed,
+  hostIsLoopback,
+  publicCanvasOrigin,
+  publicRenderOrigin,
+  requestIsAllowed,
+} from "./security.ts";
 import { linkBuiltScreens } from "./sketchbook/sketchbook.ts";
 import { findHostTailwindConfig } from "./styles/host-tailwind-config.ts";
 import { TailwindJit } from "./styles/tailwind-jit.ts";
@@ -598,20 +604,22 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
           // 16.4 has none). Where Fetch Metadata is sent, it must agree.
           const site = req.headers.get("sec-fetch-site");
           if (
-            !requestIsLocal({ host: url.host, origin: req.headers.get("origin") }) ||
+            !requestIsAllowed({ host: url.host, origin: req.headers.get("origin") }) ||
             req.headers.get(CANVAS_REQUEST_HEADER) !== "1" ||
             (site !== null && site !== "same-origin")
           ) {
             return new Response("forbidden", { status: 403 });
           }
-          canvasOrigins.add(`http://${url.host}`);
-          return Response.json({ origin: renderOrigin });
+          if (hostIsLoopback(url.host)) canvasOrigins.add(`http://${url.host}`);
+          const configuredCanvasOrigin = publicCanvasOrigin();
+          if (configuredCanvasOrigin) canvasOrigins.add(configuredCanvasOrigin);
+          return Response.json({ origin: publicRenderOrigin() ?? renderOrigin });
         }
 
         if (url.pathname === "/ws") {
           // Same loopback guard as the API: a cross-origin page must not be able
           // to open the broadcast channel and observe design-change events.
-          if (!requestIsLocal({ host: url.host, origin: req.headers.get("origin") })) {
+          if (!requestIsAllowed({ host: url.host, origin: req.headers.get("origin") })) {
             return new Response("forbidden", { status: 403 });
           }
           if (srv.upgrade(req, { data: {} })) return undefined;
@@ -624,7 +632,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
 
         // Static reads only need the rebinding guard: headless screenshot pages
         // fetch fonts and images from here with an opaque `Origin: null`.
-        if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
+        if (!hostIsAllowed(url.host)) return new Response("forbidden", { status: 403 });
         return serveNonApi(req, folder.root, opts.canvasDist, hostAsset);
       },
       websocket: {
@@ -651,8 +659,15 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   // must not leave a listener behind still serving this folder's renders.
   let renderServer: ReturnType<typeof Bun.serve>;
   try {
+    const configuredRenderPort = Number(process.env.VELLOO_RENDER_PORT);
+    const renderPort =
+      Number.isInteger(configuredRenderPort) &&
+      configuredRenderPort > 0 &&
+      configuredRenderPort <= 65535
+        ? configuredRenderPort
+        : 0;
     renderServer = Bun.serve({
-      port: 0,
+      port: renderPort,
       hostname,
       fetch: (req: Request) =>
         serveRenderOrigin(req, {
@@ -671,6 +686,8 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
 
   const port = server.port ?? opts.port ?? 7300;
   canvasOrigins.add(`http://${hostLiteral}:${port}`);
+  const configuredCanvasOrigin = publicCanvasOrigin();
+  if (configuredCanvasOrigin) canvasOrigins.add(configuredCanvasOrigin);
   const assetOrigin = `http://${hostLiteral}:${port}/`;
   const captureDeps = { jit, bundler, canvasBundler, assetOrigin };
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
